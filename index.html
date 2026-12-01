@@ -317,11 +317,11 @@ function mkItem(pg,o){
   const d=el('div','t');d.contentEditable=true;d.dir='auto';d.textContent=o.str;d.spellcheck=true;d.lang='fa';d.contentEditable=!rmode;d.dataset.c=hx;if(o.bold)d.dataset.ob=1;if(o.italic)d.dataset.oi=1;if(!o.fn){if(o.bold)d.dataset.b=1;if(o.italic)d.dataset.i=1}
   Object.assign(d.style,{left:o.x+'px',top:(o.y-o.fs)+'px',fontSize:o.fs+'px',minWidth:o.w+'px',color:'transparent',caretColor:hx,...(o.fn?{fontFamily:`"${o.fn}",V,Tahoma`}:{}),...(o.ff?{fontFamily:`'${o.ff}',Tahoma`}:{}),
     fontWeight:!o.fn&&o.bold?'bold':'normal',fontStyle:!o.fn&&o.italic?'italic':'normal'});
-  const m=d._o={rx:rtl(o.str)?o.x+o.w:null,ox:o.x,oy:o.y,ofs:o.fs,x:o.x,y:o.y,fs:o.fs,w:o.w,bg:[bg[0],bg[1],bg[2]],dirty:false,bold:o.bold};
+  const m=d._o={str0:o.str,rx:rtl(o.str)?o.x+o.w:null,ox:o.x,oy:o.y,ofs:o.fs,x:o.x,y:o.y,fs:o.fs,w:o.w,bg:[bg[0],bg[1],bg[2]],dirty:false,bold:o.bold};
   d._pg=pg;d.spellcheck=true;d.lang='fa';d.dataset.f=o.fn?'orig':(o.ff||'Vazirmatn');if(o.fn)d.dataset.of=o.fn;d.dataset.nm=o.nm||'';
   d.oninput=()=>{dirty(d);anchor(d)};
   d.onfocus=()=>{select(d);d._b=snap(d)};
-  d.onblur=()=>{if(m.dirty)normFa(d);if(d._b){const a=snap(d);if(a.t!==d._b.t||a.css!==d._b.css)rec(d,d._b,a);d._b=null}if(!m.dirty)d.style.color='transparent'};
+  d.onblur=()=>{if(!m.dirty&&d.textContent!==m.str0)dirty(d);if(m.dirty)normFa(d);if(d._b){const a=snap(d);if(a.t!==d._b.t||a.css!==d._b.css)rec(d,d._b,a);d._b=null}if(!m.dirty)d.style.color='transparent'};
   pg.L.append(d);d.style.top=(m.y-baseline(d))+'px';return d;
 }
 function pos(e,pg){const r=pg.w.getBoundingClientRect();return[(e.clientX-r.left)/Z,(e.clientY-r.top)/Z]}
@@ -448,19 +448,20 @@ const colOf=f=>f[0]==='#'?hex(f):toRgb(f);
 const toRgb=s=>{const m=s.match(/\d+/g).map(Number);return PDFLib.rgb(m[0]/255,m[1]/255,m[2]/255)};
 
 async function build0(){
+    bstat.n=0;for(const pg of pages)for(const d of pg.L.children)if(d._o&&!d._o.dirty&&d.textContent!==d._o.str0)dirty(d);
     const doc=await PDFLib.PDFDocument.load(bytes.slice());doc.registerFontkit(fontkit);
     const cache={},gf=async k=>{k=k||'Vazirmatn';if(!cache[k]){try{cache[k]=fixRtl(await doc.embedFont(await(await fetch(FONTS[k])).arrayBuffer(),{subset:true}))}catch(e){if(k==='Vazirmatn')throw e;return gf('Vazirmatn')}}return cache[k]};
     const form=doc.getForm();
     const oc={},gfe=async(d,t)=>{d._fb=false;if(d.dataset.f!=='orig')return gf(d.dataset.f);
       const k=d.dataset.of,fd=FD[k],fb=()=>{d._fb=true;return gf(matchFont(d.dataset.nm)||'Vazirmatn')};if(!fd)return fb();
       try{if(!oc[k])oc[k]=fixRtl(await doc.embedFont(fd,{subset:true}));const fe=oc[k],ft=fe.embedder&&fe.embedder.font;
-        if(ft&&(!ARB.test(t)||(ft.availableFeatures||[]).some(f=>f==='init'||f==='medi'||f==='fina'))&&[...t].every(c=>/\s/.test(c)||ft.hasGlyphForCodePoint(c.codePointAt(0))))return fe}catch(_){}
+        if(ft&&(()=>{const m=d._o;if(!m||!m.str0)return true;try{const w=fe.widthOfTextAtSize(m.str0,m.ofs/S),e=m.w/S;return Math.abs(w-e)<=Math.max(2,.08*e)}catch(_){return false}})()&&(!ARB.test(t)||(ft.availableFeatures||[]).some(f=>f==='init'||f==='medi'||f==='fina'))&&[...t].every(c=>/\s/.test(c)||ft.hasGlyphForCodePoint(c.codePointAt(0))))return fe}catch(_){}
       return fb()};
     for(const[n,v]of Object.entries(fills)){try{const f=form.getField(n);
       if(f instanceof PDFLib.PDFTextField)f.setText(v);else if(f instanceof PDFLib.PDFCheckBox)v?f.check():f.uncheck();else if(f.select)f.select(v)}catch(_){}}
     for(const pg of pages){
       progress('در حال ساخت فایل…',pg.n/pages.length);const P=doc.getPage(pg.n-1),H=P.getHeight();
-      for(const s of pg.svg.children){const k=s.dataset.k;if(!k)continue;
+      for(const s of pg.svg.children){const k=s.dataset.k;if(!k)continue;bstat.n++;
         const bx=+s.getAttribute('x')/S,bw=+s.getAttribute('width')/S,bh=+s.getAttribute('height')/S,by=H-(+s.getAttribute('y'))/S-bh;
         if(k==='highlight')P.drawRectangle({x:bx,y:by,width:bw,height:bh,color:PDFLib.rgb(.98,.8,.08),opacity:.4});
         else if(k==='link'){const u=s.dataset.u,t=/^\d+$/.test(u)&&+u>=1&&+u<=pages.length;
@@ -476,19 +477,20 @@ async function build0(){
         const op=+s.dataset.op||1;
         if(s.dataset.pimg)P.drawImage(await doc.embedPng(s.dataset.pimg),{x:ex,y:ey,width:ew,height:eh,opacity:op});
         else P.drawRectangle({x:ex,y:ey,width:ew,height:eh,color:colOf(s.getAttribute('fill')),opacity:op})}
-      for(const g of pg.svg.children){if(!g.dataset.erb||!g.children.length)continue;
+      for(const g of pg.svg.children){if(!g.dataset.erb||!g.children.length)continue;bstat.n++;
         let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
         for(const c of g.children){const cx=+c.getAttribute('cx'),cy=+c.getAttribute('cy'),r=+c.getAttribute('r');x0=Math.min(x0,cx-r);y0=Math.min(y0,cy-r);x1=Math.max(x1,cx+r);y1=Math.max(y1,cy+r)}
         const K=2,cvv=el('canvas');cvv.width=Math.ceil((x1-x0)*K);cvv.height=Math.ceil((y1-y0)*K);const c2=cvv.getContext('2d');
         for(const c of g.children){c2.fillStyle=c.getAttribute('fill');c2.beginPath();c2.arc((+c.getAttribute('cx')-x0)*K,(+c.getAttribute('cy')-y0)*K,+c.getAttribute('r')*K,0,7);c2.fill()}
         P.drawImage(await doc.embedPng(cvv.toDataURL('image/png')),{x:x0/S,y:H-y1/S,width:(x1-x0)/S,height:(y1-y0)/S,opacity:+g.dataset.op||1})}
       for(const d of pg.L.children){
+        if(d.classList.contains('ff')||d.classList.contains('nt')||d.classList.contains('im')||d.classList.contains('add')||(d._o&&d._o.dirty))bstat.n++;
         if(d.classList.contains('ff')){
           const t=d.dataset.ft,bx=d.offsetLeft/S,bw=d.offsetWidth/S,bh=d.offsetHeight/S,by=H-d.offsetTop/S-bh,nm=d.dataset.n,
             o={x:bx,y:by,width:bw,height:bh,backgroundColor:hex(d.dataset.bg),borderColor:hex(d.dataset.bd),borderWidth:1,textColor:hex(d.dataset.cl)};
           if(t==='ftext'){const f=form.createTextField(nm),fs=parseFloat(d.style.fontSize)/S,txt=d.textContent;
-            if(d.classList.contains('ml'))f.enableMultiline();f.setFontSize(fs);if(txt)f.setText(txt);if(rtl(txt))f.setAlignment(PDFLib.TextAlignment.Right);
-            f.addToPage(P,{...o,font:await gf('Vazirmatn')})}
+            f.addToPage(P,{...o,font:await gf('Vazirmatn')});
+            if(d.classList.contains('ml'))f.enableMultiline();f.setFontSize(fs);if(txt)f.setText(txt);if(rtl(txt))f.setAlignment(PDFLib.TextAlignment.Right)}
           else if(t==='fcheck'){const z=Math.min(bw,bh),c=form.createCheckBox(nm);c.addToPage(P,{...o,width:z,height:z});if(d.dataset.chk)c.check()}
           else{const dd=form.createDropdown(nm);dd.addOptions(d.dataset.o.split(',').map(v=>v.trim()));dd.addToPage(P,{...o,font:await gf('Vazirmatn')})}
           continue}
@@ -530,7 +532,7 @@ async function build0(){
 $('save').onclick=async()=>{
   if(!bytes)return alert('ابتدا یک PDF باز کنید.');
   if(!await warnCovered())return;const b=$('save');b.textContent='…';
-  try{if(await dl(new Blob([await build()],{type:'application/pdf'}),fname))clearDraft()}catch(err){alert('خطا در ذخیره: '+err.message)}
+  try{const out=await build();if(!bstat.n)toast('توجه: هیچ ویرایشی روی این فایل پیدا نشد؛ فایل بدون تغییر ذخیره می‌شود.',4500);if(await dl(new Blob([out],{type:'application/pdf'}),fname))clearDraft()}catch(err){alert('خطا در ذخیره: '+err.message)}
   b.textContent='PDF';
 };
 
@@ -671,7 +673,7 @@ function mkField(pg,type,X,Y,W,H){
   pg.L.append(d);fieldLH(d);select(d)}
 function fchg(k,id){const d=sel;if(!d||!d.classList.contains('ff'))return;const b=snap(d);d.dataset[k]=$(id).value;styleField(d);rec(d,b,snap(d))}
 $('fbg').onchange=()=>fchg('bg','fbg');$('fbd').onchange=()=>fchg('bd','fbd');$('fcl').onchange=()=>fchg('cl','fcl');
-let stroke=null,panning=false;
+let stroke=null,panning=false;const bstat={n:0};
 const blC={};let msr;
 function baseline(d){const cs=getComputedStyle(d),k=cs.fontFamily+cs.fontSize+cs.fontWeight+cs.fontStyle;if(blC[k]!=null)return blC[k];
   if(!msr){msr=document.createElement('div');msr.style.cssText='position:fixed;left:-9999px;top:0;visibility:hidden;white-space:pre;line-height:1.2;margin:0;padding:0';document.body.append(msr)}
